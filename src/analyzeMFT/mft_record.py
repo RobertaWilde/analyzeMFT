@@ -9,6 +9,7 @@ from typing import Dict, Set, List, Optional, Any, Union
 from .constants import *
 from .windows_time import WindowsTime
 from .validators import validate_attribute_length, ValidationError
+from .timestamp_analysis import analyze_timestamps, timestamp_analysis_json
 
 
 class MftRecord:
@@ -51,6 +52,26 @@ class MftRecord:
             'atime': WindowsTime(0, 0),
             'ctime': WindowsTime(0, 0)
         }
+        self._si_times_parsed = False
+        self._fn_times_parsed = False
+        self.timestamp_analysis: Dict[str, Any] = {
+            'status': 'normal',
+            'anomalies': [],
+            'repairs': [],
+            'repaired_si_times': {},
+            'repaired_fn_times': {},
+            'anomaly_summary': '',
+            'repair_summary': '',
+            'repair_basis_summary': '',
+        }
+        self.timestamp_anomalies: List[Dict[str, Any]] = []
+        self.timestamp_repairs: List[Dict[str, Any]] = []
+        self.timestamp_status = 'normal'
+        self.timestamp_anomaly_summary = ''
+        self.timestamp_repair_summary = ''
+        self.timestamp_repair_basis_summary = ''
+        self.repaired_si_times: Dict[str, Optional[str]] = {}
+        self.repaired_fn_times: Dict[str, Optional[str]] = {}
         self.attribute_types: Set[int] = set()
         self.attribute_list: List[Dict] = []
         self.object_id = ''
@@ -93,6 +114,8 @@ class MftRecord:
             self.logger(message, level)
 
     def parse_record(self) -> None:
+        self._si_times_parsed = False
+        self._fn_times_parsed = False
         try:
             self.magic = struct.unpack("<I", self.raw_record[MFT_RECORD_MAGIC_NUMBER_OFFSET:MFT_RECORD_MAGIC_NUMBER_OFFSET+MFT_RECORD_MAGIC_NUMBER_SIZE])[0]
             self.upd_off = struct.unpack("<H", self.raw_record[MFT_RECORD_UPDATE_SEQUENCE_OFFSET:MFT_RECORD_UPDATE_SEQUENCE_OFFSET+MFT_RECORD_UPDATE_SEQUENCE_SIZE])[0]
@@ -114,6 +137,8 @@ class MftRecord:
             self.log(f"Error parsing MFT record header for record {self.recordnum}: {e}", 0)
         except Exception as e:
             self.log(f"Unexpected error parsing MFT record {self.recordnum}: {e}", 0)
+        finally:
+            self.analyze_timestamp_anomalies()
 
     def parse_attributes(self) -> None:
         offset = int(self.attr_off)
@@ -198,6 +223,7 @@ class MftRecord:
                     'ctime': WindowsTime(timestamps[2] & 0xFFFFFFFF, timestamps[2] >> 32),
                     'atime': WindowsTime(timestamps[3] & 0xFFFFFFFF, timestamps[3] >> 32)
                 }
+                self._si_times_parsed = True
         except struct.error as e:
             self.log(f"Error parsing SI attribute for record {self.recordnum}: {e}", 1)
 
@@ -213,12 +239,53 @@ class MftRecord:
                     'ctime': WindowsTime(timestamps[2] & 0xFFFFFFFF, timestamps[2] >> 32),
                     'atime': WindowsTime(timestamps[3] & 0xFFFFFFFF, timestamps[3] >> 32)
                 }
+                self._fn_times_parsed = True
                 self.filesize = struct.unpack("<Q", fn_data[48:56])[0]
                 name_len = struct.unpack("B", fn_data[64:65])[0]
                 if len(fn_data) >= 66 + name_len * 2:
                     self.filename = fn_data[66:66+name_len*2].decode('utf-16-le', errors='replace')
         except struct.error as e:
             self.log(f"Error parsing FN attribute for record {self.recordnum}: {e}", 1)
+
+    def analyze_timestamp_anomalies(self) -> Dict[str, Any]:
+        """Detect zero, out-of-range, and contradictory timestamps.
+
+        The analysis is additive: original SI/FN values remain untouched and
+        inferred values are available in ``repaired_si_times`` and
+        ``repaired_fn_times``.
+        """
+        analysis = analyze_timestamps(
+            self.si_times,
+            self.fn_times,
+            self._si_times_parsed,
+            self._fn_times_parsed,
+        )
+        self.timestamp_analysis = analysis
+        self.timestamp_anomalies = analysis['anomalies']
+        self.timestamp_repairs = analysis['repairs']
+        self.timestamp_status = analysis['status']
+        self.timestamp_anomaly_summary = analysis['anomaly_summary']
+        self.timestamp_repair_summary = analysis['repair_summary']
+        self.timestamp_repair_basis_summary = analysis['repair_basis_summary']
+        self.repaired_si_times = analysis['repaired_si_times']
+        self.repaired_fn_times = analysis['repaired_fn_times']
+        return analysis
+
+    def get_timestamp_analysis(self) -> Dict[str, Any]:
+        """Return the structured timestamp integrity analysis."""
+        return self.timestamp_analysis
+
+    def get_timestamp_anomalies(self) -> List[Dict[str, Any]]:
+        """Return all detected timestamp anomalies."""
+        return self.timestamp_anomalies
+
+    def get_timestamp_repairs(self) -> List[Dict[str, Any]]:
+        """Return repair inferences and their evidence."""
+        return self.timestamp_repairs
+
+    def has_timestamp_anomalies(self) -> bool:
+        """Return True when at least one timestamp anomaly was detected."""
+        return bool(self.timestamp_anomalies)
 
     def parse_object_id_attribute(self, offset: int) -> None:
         try:
@@ -504,7 +571,15 @@ class MftRecord:
             row.extend([self.md5, self.sha256, self.sha512, self.crc32])
         else:
             row.extend([""] * 4)
-            
+
+        row.extend([
+            self.timestamp_status,
+            self.timestamp_anomaly_summary,
+            self.timestamp_repair_summary,
+            self.timestamp_repair_basis_summary,
+            timestamp_analysis_json(self.timestamp_analysis)
+        ])
+
         return row
 
     def compute_hashes(self) -> None:

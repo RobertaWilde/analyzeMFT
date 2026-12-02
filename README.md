@@ -34,6 +34,14 @@ The primary purpose of AnalyzeMFT is to assist forensic analysts in reconstructi
 ### Outputs
 Multiple output formats are supported to integrate with common forensic workflows. Users can export results as CSV, JSON, XML, or Excel files for review and reporting. For timeline analysis, the body file format compatible with mactime and other tools is available. SQLite export creates a relational database structure for querying and long-term storage. The TSK timeline and log2timeline CSV formats allow direct ingestion into established forensic platforms. 
 
+Timestamp integrity analysis is appended to the existing tabular output. The
+`Timestamp Status`, `Timestamp Anomalies`, `Timestamp Repairs`,
+`Timestamp Repair Basis`, and `Timestamp Analysis` columns identify all-zero,
+out-of-range, and contradictory SI/FN timestamps. Original timestamp columns and
+their order are unchanged. Repair values are inferences only: they are kept
+separate from the raw timestamp columns and each is annotated with the
+counterpart or ordering constraint used as evidence.
+
 ### Optimization
 Performance optimizations are built into the tool to handle large MFT files efficiently. Processing occurs in configurable chunks to manage memory usage, particularly important when analyzing MFTs that are hundreds of megabytes in size. Multiprocessing is used during hash computation to reduce processing time. Users can adjust the number of worker processes and chunk size based on system resources. Progress indicators provide real-time feedback during long-running operations. 
 

@@ -21,6 +21,44 @@ class MFTTestGenerator:
 
         delta = dt - self.windows_epoch
         return int(delta.total_seconds() * 10000000)
+
+    @staticmethod
+    def _resident_attribute(attr_type: int, content: bytes) -> bytes:
+        """Build a standard resident NTFS attribute (24-byte header)."""
+        header = struct.pack(
+            '<IIBBHHHIHBB',
+            attr_type,
+            len(content) + 24,
+            0,
+            0,
+            0,
+            0,
+            0,
+            len(content),
+            24,
+            0,
+            0,
+        )
+        return header + content
+
+    @staticmethod
+    def _nonresident_data_attribute(size: int) -> bytes:
+        """Build a minimal non-resident $DATA attribute."""
+        if size <= 0:
+            return MFTTestGenerator._resident_attribute(DATA_ATTRIBUTE, b'')
+
+        last_vcn = max(0, (size + 4095) // 4096 - 1)
+        header = bytearray(64)
+        struct.pack_into('<I', header, 0, DATA_ATTRIBUTE)
+        struct.pack_into('<I', header, 4, len(header))
+        struct.pack_into('<B', header, 8, 1)
+        struct.pack_into('<H', header, 32, 64)
+        struct.pack_into('<Q', header, 16, 0)
+        struct.pack_into('<Q', header, 24, last_vcn)
+        struct.pack_into('<Q', header, 40, size)
+        struct.pack_into('<Q', header, 48, size)
+        struct.pack_into('<Q', header, 56, size)
+        return bytes(header)
     
     def create_standard_info_attribute(self, 
                                      creation_time: Optional[datetime] = None,
@@ -43,18 +81,7 @@ class MFTTestGenerator:
         )
         
         si_data += b'\x00' * (48 - len(si_data))
-        
-        attr_header = struct.pack('<IBBHHHH',
-            STANDARD_INFORMATION_ATTRIBUTE,
-            len(si_data) + 24,  
-            0,  
-            0,  
-            24,  
-            0,  
-            0   
-        )
-        
-        return attr_header + si_data
+        return self._resident_attribute(STANDARD_INFORMATION_ATTRIBUTE, si_data)
     
     def create_filename_attribute(self, filename: str, parent_ref: int = 5) -> bytes:
 
@@ -71,26 +98,16 @@ class MFTTestGenerator:
             self.windows_time(now),
             self.windows_time(now),
         )
-        fn_data += struct.pack('<QQII',
+        fn_data += struct.pack('<QQIIBB',
             file_size,
             file_size,
             FILE_ATTRIBUTE_NORMAL,
-            (filename_length << 8) | FILE_NAME_WIN32
+            0,
+            filename_length,
+            FILE_NAME_WIN32
         )
         fn_data += filename_bytes
-        
-        
-        attr_header = struct.pack('<IBBHHHH',
-            FILE_NAME_ATTRIBUTE,
-            len(fn_data) + 24,  
-            0,  
-            0,  
-            24,  
-            0,  
-            0   
-        )
-        
-        return attr_header + fn_data
+        return self._resident_attribute(FILE_NAME_ATTRIBUTE, fn_data)
     
     def create_data_attribute(self, size: int = 0) -> bytes:
         """
@@ -102,45 +119,7 @@ class MFTTestGenerator:
         Returns:
             Data attribute bytes
         """
-        if size == 0:
-            
-            attr_header = struct.pack('<IBBHHHH',
-                DATA_ATTRIBUTE,
-                24,  
-                0,   
-                0,   
-                24,  
-                0,   
-                0    
-            )
-            return attr_header
-        else:
-            
-            attr_header = struct.pack('<IBBHHHH',
-                DATA_ATTRIBUTE,
-                64,  
-                1,   
-                0,   
-                64,  
-                0,   
-                0    
-            )
-            
-            nr_data = struct.pack('<QQHHHH',
-                0,                    
-                (size + 4095) // 4096 - 1,  
-                64,                   
-                0,                    
-                0,                    
-                0                     
-            )
-            nr_data += struct.pack('<QQQ',
-                size,   
-                size,   
-                size    
-            )
-            
-            return attr_header + nr_data
+        return self._nonresident_data_attribute(size)
     
     def create_mft_record(self, 
                          record_number: int,

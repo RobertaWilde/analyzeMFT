@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import List, Optional, Dict, Any
 from .mft_record import MftRecord
 from .constants import FILE_RECORD_IN_USE, FILE_RECORD_IS_DIRECTORY
+from .timestamp_analysis import timestamp_analysis_json
 
 
 class SQLiteWriter:
@@ -70,6 +71,8 @@ class SQLiteWriter:
             # Check if tables already exist
             self.cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='mft_records'")
             if self.cursor.fetchone():
+                self._ensure_timestamp_columns()
+                self.conn.commit()
                 self.logger.info("Database schema already exists, skipping initialization")
                 return
 
@@ -150,6 +153,13 @@ class SQLiteWriter:
                 is_directory BOOLEAN,
                 is_deleted BOOLEAN,
                 has_ads BOOLEAN DEFAULT FALSE,
+
+                -- Timestamp integrity analysis
+                timestamp_status TEXT,
+                timestamp_anomalies TEXT,
+                timestamp_repairs TEXT,
+                timestamp_repair_basis TEXT,
+                timestamp_analysis TEXT,
                 
                 -- Analysis timestamp
                 analyzed_at TEXT DEFAULT CURRENT_TIMESTAMP
@@ -206,6 +216,25 @@ class SQLiteWriter:
             SELECT * FROM mft_records 
             WHERE is_deleted = 1
         """)
+
+    def _ensure_timestamp_columns(self) -> None:
+        """Add timestamp-analysis columns to databases created by older versions."""
+        columns = {
+            'timestamp_status': 'TEXT',
+            'timestamp_anomalies': 'TEXT',
+            'timestamp_repairs': 'TEXT',
+            'timestamp_repair_basis': 'TEXT',
+            'timestamp_analysis': 'TEXT',
+        }
+        existing = {
+            row[1]
+            for row in self.cursor.execute("PRAGMA table_info(mft_records)").fetchall()
+        }
+        for column, column_type in columns.items():
+            if column not in existing:
+                self.cursor.execute(
+                    f"ALTER TABLE mft_records ADD COLUMN {column} {column_type}"
+                )
 
     def _populate_reference_tables(self) -> None:
         """Populate reference tables with static data."""
@@ -265,8 +294,13 @@ class SQLiteWriter:
                     file_attributes, allocated_file_size, real_file_size,
                     object_id, birth_volume_id, birth_object_id, birth_domain_id,
                     md5_hash, sha256_hash, sha512_hash, crc32_hash,
-                    is_active, is_directory, is_deleted, has_ads
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    is_active, is_directory, is_deleted, has_ads,
+                    timestamp_status, timestamp_anomalies, timestamp_repairs,
+                    timestamp_repair_basis, timestamp_analysis
+                ) VALUES (
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+                    ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+                )
             """, record_data)
             
         except Exception as e:
@@ -293,11 +327,20 @@ class SQLiteWriter:
                     recordnum = getattr(record, 'recordnum', 0)
                     filename = getattr(record, 'filename', None)
                     flags = getattr(record, 'flags', 0)
+                    timestamp_status = getattr(record, 'timestamp_status', 'normal')
+                    timestamp_anomalies = getattr(record, 'timestamp_anomaly_summary', '')
+                    timestamp_repairs = getattr(record, 'timestamp_repair_summary', '')
+                    timestamp_repair_basis = getattr(record, 'timestamp_repair_basis_summary', '')
+                    timestamp_analysis = timestamp_analysis_json(
+                        getattr(record, 'timestamp_analysis', {})
+                    )
                     
                     self.cursor.execute("""
                         INSERT OR REPLACE INTO mft_records (
-                            record_number, filepath, filename, flags, is_active, is_directory, is_deleted
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                            record_number, filepath, filename, flags, is_active, is_directory,
+                            is_deleted, timestamp_status, timestamp_anomalies,
+                            timestamp_repairs, timestamp_repair_basis, timestamp_analysis
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, (
                         recordnum,
                         filepath,
@@ -305,7 +348,12 @@ class SQLiteWriter:
                         flags,
                         bool(flags & FILE_RECORD_IN_USE) if flags else False,
                         bool(flags & FILE_RECORD_IS_DIRECTORY) if flags else False,
-                        not bool(flags & FILE_RECORD_IN_USE) if flags else True
+                        not bool(flags & FILE_RECORD_IN_USE) if flags else True,
+                        timestamp_status,
+                        timestamp_anomalies,
+                        timestamp_repairs,
+                        timestamp_repair_basis,
+                        timestamp_analysis
                     ))
                     
                 except Exception as e:
@@ -390,6 +438,13 @@ class SQLiteWriter:
         is_directory = bool(flags & FILE_RECORD_IS_DIRECTORY) if flags else False
         is_deleted = not is_active
         has_ads = safe_getattr(record, 'has_ads', False)
+        timestamp_status = safe_getattr(record, 'timestamp_status', 'normal')
+        timestamp_anomalies = safe_getattr(record, 'timestamp_anomaly_summary', '')
+        timestamp_repairs = safe_getattr(record, 'timestamp_repair_summary', '')
+        timestamp_repair_basis = safe_getattr(record, 'timestamp_repair_basis_summary', '')
+        timestamp_analysis = timestamp_analysis_json(
+            safe_getattr(record, 'timestamp_analysis', {})
+        )
         
         return (
             safe_getattr(record, 'recordnum', 0),
@@ -408,7 +463,9 @@ class SQLiteWriter:
             file_info[0], file_info[1], file_info[2],
             object_info[0], object_info[1], object_info[2], object_info[3],
             hash_info[0], hash_info[1], hash_info[2], hash_info[3],
-            is_active, is_directory, is_deleted, has_ads
+            is_active, is_directory, is_deleted, has_ads,
+            timestamp_status, timestamp_anomalies, timestamp_repairs,
+            timestamp_repair_basis, timestamp_analysis
         )
         
     def _write_attributes(self, record: MftRecord) -> None:

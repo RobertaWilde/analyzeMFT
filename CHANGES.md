@@ -1,3 +1,15 @@
+## Unreleased
+
+### Timestamp Integrity Analysis
+- Added detection for all-zero, out-of-range, and order-conflicting NTFS timestamps
+- Preserves original FILETIME values in structured output instead of discarding evidence
+- Adds conservative repair inference from the same field in the other timestamp attribute,
+  falling back to same-attribute ordering constraints when no intact counterpart exists
+- Appends `Timestamp Status`, `Timestamp Anomalies`, `Timestamp Repairs`,
+  `Timestamp Repair Basis`, and `Timestamp Analysis` columns without reordering existing CSV output
+- Added three-image acceptance coverage for zeroed, out-of-range, and order-conflict cases,
+  plus a normal-image zero-false-positive check
+
 ## Version 3.1.1
 
 ### Testing & CI/CD

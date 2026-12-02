@@ -358,7 +358,20 @@ class MftAnalyzer:
                         'md5': getattr(record, 'md5', None),
                         'sha256': getattr(record, 'sha256', None),
                         'sha512': getattr(record, 'sha512', None),
-                        'crc32': getattr(record, 'crc32', None)
+                        'crc32': getattr(record, 'crc32', None),
+                        'timestamp_status': getattr(record, 'timestamp_status', 'normal'),
+                        'timestamp_anomalies': getattr(
+                            record, 'timestamp_anomaly_summary', ''
+                        ),
+                        'timestamp_repairs': getattr(
+                            record, 'timestamp_repair_summary', ''
+                        ),
+                        'timestamp_repair_basis': getattr(
+                            record, 'timestamp_repair_basis_summary', ''
+                        ),
+                        'timestamp_analysis': getattr(
+                            record, 'timestamp_analysis', {'status': 'normal'}
+                        )
                     }
                     chunk_data.append(record_dict)
                 except Exception as e:

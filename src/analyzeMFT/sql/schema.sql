@@ -48,7 +48,14 @@ CREATE TABLE IF NOT EXISTS mft_records (
     is_directory BOOLEAN,
     is_deleted BOOLEAN,
     has_ads BOOLEAN DEFAULT FALSE,
-    
+
+    -- Timestamp integrity analysis
+    timestamp_status TEXT,
+    timestamp_anomalies TEXT,
+    timestamp_repairs TEXT,
+    timestamp_repair_basis TEXT,
+    timestamp_analysis TEXT,
+
     -- Analysis timestamp
     analyzed_at TEXT DEFAULT CURRENT_TIMESTAMP
 );

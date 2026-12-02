@@ -9,6 +9,7 @@ from typing import List, Dict, Any, Optional
 from contextlib import contextmanager
 from .mft_record import MftRecord
 from .constants import *
+from .timestamp_analysis import timestamp_analysis_json
 
 logger = logging.getLogger('analyzeMFT.writers')
 
@@ -201,7 +202,12 @@ class FileWriters:
                         modification_time TEXT,
                         access_time TEXT,
                         entry_time TEXT,
-                        attribute_types TEXT
+                        attribute_types TEXT,
+                        timestamp_status TEXT,
+                        timestamp_anomalies TEXT,
+                        timestamp_repairs TEXT,
+                        timestamp_repair_basis TEXT,
+                        timestamp_analysis TEXT
                     )
                 ''')
 
@@ -212,8 +218,10 @@ class FileWriters:
                             INSERT OR REPLACE INTO mft_records (
                                 record_number, filename, parent_record_number, file_size,
                                 is_directory, creation_time, modification_time, access_time,
-                                entry_time, attribute_types
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                entry_time, attribute_types, timestamp_status,
+                                timestamp_anomalies, timestamp_repairs,
+                                timestamp_repair_basis, timestamp_analysis
+                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ''', (
                             record.recordnum,
                             record.filename,
@@ -224,7 +232,12 @@ class FileWriters:
                             getattr(record.fn_times.get('mtime'), 'dtstr', '') if record.fn_times.get('mtime') else '',
                             getattr(record.fn_times.get('atime'), 'dtstr', '') if record.fn_times.get('atime') else '',
                             getattr(record.fn_times.get('ctime'), 'dtstr', '') if record.fn_times.get('ctime') else '',
-                            ','.join(map(str, record.attribute_types)) if record.attribute_types else ''
+                            ','.join(map(str, record.attribute_types)) if record.attribute_types else '',
+                            getattr(record, 'timestamp_status', 'normal'),
+                            getattr(record, 'timestamp_anomaly_summary', ''),
+                            getattr(record, 'timestamp_repair_summary', ''),
+                            getattr(record, 'timestamp_repair_basis_summary', ''),
+                            timestamp_analysis_json(getattr(record, 'timestamp_analysis', {}))
                         ))
                     except Exception as e:
                         logger.warning(f"Error inserting record {record.recordnum} into database: {e}")

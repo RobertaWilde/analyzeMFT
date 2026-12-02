@@ -1,0 +1,17 @@
+{
+  "root": "/home/dev/feedback/uid65621",
+  "B": "/home/dev/feedback/uid65621",
+  "sha": "949e051787eead29683ca5eaeefc84f3510296b8",
+  "wslDistro": "Ubuntu-26.04",
+  "source": {
+    "owner": "dkovar",
+    "repo": "analyzeMFT",
+    "sha": "949e051787eead29683ca5eaeefc84f3510296b8"
+  },
+  "fork": {
+    "owner": "RobertaWilde",
+    "repo": "analyzeMFT",
+    "cloneUrl": "https://github.com/RobertaWilde/analyzeMFT.git"
+  },
+  "at": "2026-12-02T20:01:50.319Z"
+}

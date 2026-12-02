@@ -5,6 +5,7 @@ from .mft_analyzer import MftAnalyzer
 from .file_writers import FileWriters
 from .constants import VERSION, CSV_HEADER
 from .cli import main as cli_main
+from .timestamp_analysis import analyze_timestamps
 
 def main():
     asyncio.run(cli_main())
@@ -16,6 +17,7 @@ __all__ = [
     'FileWriters',
     'VERSION',
     'CSV_HEADER',
+    'analyze_timestamps',
     'main'
 ]
 

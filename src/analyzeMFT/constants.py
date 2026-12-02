@@ -464,7 +464,14 @@ CSV_HEADER: Final[list] = [
     'MD5',
     'SHA256',
     'SHA512',
-    'CRC32'
+    'CRC32',
+
+    # Timestamp integrity analysis (appended to preserve existing column order)
+    'Timestamp Status',
+    'Timestamp Anomalies',
+    'Timestamp Repairs',
+    'Timestamp Repair Basis',
+    'Timestamp Analysis',
 ]
 
 # =============================================================================
